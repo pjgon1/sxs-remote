@@ -110,7 +110,7 @@ const SB_KEY = 'sb_publishable_wWm5yjFWWvo0U2v9n4NglQ_X2RrFYjP';
 const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } });
 const $ = id => document.getElementById(id);
 let me = null, row = null, chan = null, mode = 'Achievement';
-const STEPS = [['Tower','환상계단'],['Trial','신수시련'],['Guild','길드 기부·토벌'],['Gold','골드 자동채집'],['Arena','아레나 1승'],['Shop','잡화상점 4세트'],['Vault','보물고(열매 제외)'],['Caves','비경 도구 4/2/2/4'],['Quests','퀘스트 보상'],['Dungeon','일일던전 S보상(마지막)']];
+const STEPS = [['Cache','캐시 삭제·재시작'],['Tower','환상계단'],['Trial','신수시련'],['Guild','길드 기부·토벌'],['Gold','골드 자동채집'],['Arena','아레나 1승'],['Shop','잡화상점 4세트'],['Vault','보물고(열매 제외)'],['Caves','비경 도구 4/2/2/4'],['Quests','퀘스트 보상'],['Dungeon','일일던전 S보상(마지막)']];
 $('steps').innerHTML = STEPS.map(([k,n]) => `<label><input type="checkbox" value="${k}" checked>${n}</label>`).join('');
 function showMode(m) {
   mode = m;
