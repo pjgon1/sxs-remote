@@ -31,6 +31,12 @@ select,input{font:inherit;font-size:16px;padding:10px;border-radius:12px;border:
 pre{margin:0;white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;max-height:320px;overflow:auto;color:#dcdaf5}
 img.shot{width:100%;border-radius:12px;display:block;background:#0004;min-height:120px}
 .token{font:13px ui-monospace,monospace;word-break:break-all;background:#0004;padding:10px;border-radius:10px}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:#0004;padding:5px;border-radius:14px}
+.tabs button{min-height:44px;padding:8px 4px;background:transparent;color:var(--sub);font-weight:700}
+.tabs button.sel{background:var(--acc);color:#1b1f3b}
+.steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.steps label{flex-direction:row;display:flex;align-items:center;gap:8px;color:var(--ink);font-size:15px;background:#0003;padding:10px;border-radius:10px}
+.steps input{width:20px;height:20px;padding:0}
 .hide{display:none!important}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000c;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .2s}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -57,13 +63,21 @@ img.shot{width:100%;border-radius:12px;display:block;background:#0004;min-height
       <div id="statusLine" class="sub" style="margin-top:8px"></div>
     </div>
 
+    <div class="tabs" id="tabs">
+      <button data-m="Achievement">업적작</button>
+      <button data-m="Daily">일일숙제</button>
+      <button data-m="Cleanup">빨간색 청소</button>
+    </div>
+    <div id="pDaily" class="card hide"><div class="steps" id="steps"></div></div>
+    <div id="pCleanup" class="card hide sub">퀘스트·상점·환상계단·신수시련·아레나·길드토벌 선물 화면을 돌며 '수령/모두 받기'만 눌러요. 이동·구매·육성 버튼은 안 눌러요.</div>
+
     <div class="btns">
       <button id="bStart">시작</button>
       <button id="bStop" class="stop">중지</button>
       <button id="bShot" class="ghost">화면</button>
     </div>
 
-    <div class="card row">
+    <div class="card row" id="pAch">
       <label>난이도
         <select id="diff"><option value="Normal">일반</option><option value="Hard">어려움</option><option value="Nightmare">악몽</option></select>
       </label>
@@ -95,7 +109,17 @@ const SB_URL = 'https://wqzndhwuylzpgauoldpv.supabase.co';
 const SB_KEY = 'sb_publishable_wWm5yjFWWvo0U2v9n4NglQ_X2RrFYjP';
 const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } });
 const $ = id => document.getElementById(id);
-let me = null, row = null, chan = null;
+let me = null, row = null, chan = null, mode = 'Achievement';
+const STEPS = [['Tower','환상계단'],['Guild','길드 기부·토벌'],['Gold','골드 자동채집'],['Arena','아레나 1승'],['Shop','잡화상점 4세트'],['Vault','보물고(열매 제외)'],['Caves','비경 도구 4/2/2/4'],['Quests','퀘스트 보상']];
+$('steps').innerHTML = STEPS.map(([k,n]) => `<label><input type="checkbox" value="${k}" checked>${n}</label>`).join('');
+function showMode(m) {
+  mode = m;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('sel', b.dataset.m === m));
+  $('pDaily').classList.toggle('hide', m !== 'Daily');
+  $('pCleanup').classList.toggle('hide', m !== 'Cleanup');
+  $('pAch').classList.toggle('hide', m !== 'Achievement');
+}
+const stepsVal = () => [...document.querySelectorAll('#steps input:checked')].map(i => i.value).join(',');
 
 const toast = t => { const el = $('toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.opacity = 0, 1800); };
 const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('');
@@ -116,6 +140,8 @@ function render() {
   if (document.activeElement !== $('diff') && st.Difficulty) $('diff').value = st.Difficulty;
   if (document.activeElement !== $('name') && st.Name) $('name').value = st.Name;
   if (document.activeElement !== $('runs') && st.MaxRuns != null) $('runs').value = st.MaxRuns;
+  if (st.Mode && st.Mode !== mode) showMode(st.Mode);
+  if (typeof st.Steps === 'string') { const on = st.Steps.split(','); document.querySelectorAll('#steps input').forEach(i => i.checked = on.includes(i.value)); }
 }
 
 async function load() {
@@ -124,19 +150,19 @@ async function load() {
   if (!data) {
     const ins = { user_id: me, pc_token: newToken(), settings: { Difficulty: 'Hard', Name: '아리따운', MaxRuns: 0 } };
     const r = await sb.from('sxs_state').insert(ins).select().single();
-    if (r.error) { toast('처음 설정 실패: ' + r.error.message); return; }
+    if (r.error) { if (/duplicate/.test(r.error.message)) return load(); toast('처음 설정 실패: ' + r.error.message); return; }
     row = r.data;
   } else row = data;
   render();
 }
 
-function settings() { return { Difficulty: $('diff').value, Name: $('name').value.trim() || '아리따운', MaxRuns: Math.max(0, parseInt($('runs').value) || 0) }; }
+function settings() { return { Difficulty: $('diff').value, Name: $('name').value.trim() || '아리따운', MaxRuns: Math.max(0, parseInt($('runs').value) || 0), Mode: mode, Steps: stepsVal() }; }
 
 async function send(cmd) {
   const { data, error } = await sb.from('sxs_state').update({ cmd, cmd_id: (row?.cmd_id || 0) + 1, settings: settings(), updated_at: new Date().toISOString() }).eq('user_id', me).select().single();
   if (error) { toast('보내기 실패: ' + error.message); return; }
   row = data; render();
-  toast({ start: '시작 보냄', stop: '중지 보냄', shot: '화면 요청 보냄', settings: '설정 저장됨' }[cmd]);
+  toast({ start: ({Achievement:'업적작',Daily:'일일숙제',Cleanup:'빨간색 청소'})[mode] + ' 시작 보냄', stop: '중지 보냄', shot: '화면 요청 보냄', settings: '설정 저장됨' }[cmd]);
 }
 async function saveSettings() {
   const { data, error } = await sb.from('sxs_state').update({ settings: settings() }).eq('user_id', me).select().single();
@@ -162,6 +188,9 @@ $('bStart').onclick = () => send('start');
 $('bStop').onclick = () => send('stop');
 $('bShot').onclick = () => send('shot');
 ['diff', 'name', 'runs'].forEach(id => $(id).addEventListener('change', saveSettings));
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { showMode(b.dataset.m); saveSettings(); });
+$('steps').addEventListener('change', saveSettings);
+showMode('Achievement');
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(row.pc_token); toast('복사됨'); } catch { toast('길게 눌러 직접 복사하세요'); } };
 $('regen').onclick = async () => {
   const { data, error } = await sb.from('sxs_state').update({ pc_token: newToken() }).eq('user_id', me).select().single();
