@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>소드스태프 리모컨</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1b1f3b">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&display=swap">
+<style>
+:root{--bg:#1b1f3b;--card:#262b52;--ink:#f3f1ff;--sub:#a9a6cf;--acc:#f5d04a;--red:#ff6b6b;--green:#5fd39a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Gowun Dodum',system-ui,sans-serif;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
+main{max-width:560px;margin:0 auto;display:grid;gap:14px}
+h1{font-size:26px;margin:4px 0 0;line-height:1.1}
+.card{background:var(--card);border-radius:18px;padding:16px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:8px;font-size:15px;padding:6px 12px;border-radius:99px;background:#0005}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--sub)}
+.on .dot{background:var(--green)}.off .dot{background:var(--red)}
+.sub{color:var(--sub);font-size:14px}
+button{font:inherit;border:0;border-radius:14px;padding:14px 10px;min-height:52px;cursor:pointer;color:#1b1f3b;background:var(--acc);font-weight:700;flex:1}
+button.ghost{background:#ffffff1a;color:var(--ink)}
+button.stop{background:var(--red);color:#fff}
+button:disabled{opacity:.45}
+.btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+label{font-size:14px;color:var(--sub);display:grid;gap:4px;flex:1}
+select,input{font:inherit;font-size:16px;padding:10px;border-radius:12px;border:1px solid #ffffff2a;background:#0003;color:var(--ink);width:100%}
+pre{margin:0;white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;max-height:320px;overflow:auto;color:#dcdaf5}
+img.shot{width:100%;border-radius:12px;display:block;background:#0004;min-height:120px}
+.token{font:13px ui-monospace,monospace;word-break:break-all;background:#0004;padding:10px;border-radius:10px}
+.hide{display:none!important}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000c;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .2s}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <div class="row" style="justify-content:space-between">
+    <h1>소드스태프 리모컨</h1>
+    <button id="logout" class="ghost hide" style="flex:none;min-height:36px;padding:6px 12px;font-size:14px">로그아웃</button>
+  </div>
+
+  <section id="loginBox" class="card hide">
+    <p>커피로그와 같은 카카오 계정으로 로그인하세요.</p>
+    <button id="login">카카오로 로그인</button>
+  </section>
+
+  <section id="app" class="hide" style="display:grid;gap:14px">
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <span id="state" class="pill off"><span class="dot"></span><span id="stateText">확인 중</span></span>
+        <span id="seen" class="sub"></span>
+      </div>
+      <div id="statusLine" class="sub" style="margin-top:8px"></div>
+    </div>
+
+    <div class="btns">
+      <button id="bStart">시작</button>
+      <button id="bStop" class="stop">중지</button>
+      <button id="bShot" class="ghost">화면</button>
+    </div>
+
+    <div class="card row">
+      <label>난이도
+        <select id="diff"><option value="Normal">일반</option><option value="Hard">어려움</option><option value="Nightmare">악몽</option></select>
+      </label>
+      <label>캐릭터<input id="name" value="아리따운"></label>
+      <label style="flex:0 0 96px">판수(0=무한)<input id="runs" type="number" min="0" max="9999" value="0"></label>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px"><b>게임 화면</b><span id="shotAt" class="sub"></span></div>
+      <img id="shot" class="shot" alt="게임 화면">
+    </div>
+
+    <div class="card"><b>기록</b><pre id="log" style="margin-top:8px"></pre></div>
+
+    <details class="card">
+      <summary>PC 연결 코드</summary>
+      <p class="sub">PC의 업적작 앱 '연결 코드' 칸에 한 번만 붙여넣으세요. 다른 사람에게 보여주지 마세요.</p>
+      <div id="token" class="token"></div>
+      <div class="row" style="margin-top:10px"><button id="copy" class="ghost">복사</button><button id="regen" class="ghost">새 코드 만들기</button></div>
+    </details>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.1/dist/umd/supabase.min.js"></script>
+<script>
+{
+const SB_URL = 'https://wqzndhwuylzpgauoldpv.supabase.co';
+const SB_KEY = 'sb_publishable_wWm5yjFWWvo0U2v9n4NglQ_X2RrFYjP';
+const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } });
+const $ = id => document.getElementById(id);
+let me = null, row = null, chan = null;
+
+const toast = t => { const el = $('toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.opacity = 0, 1800); };
+const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('');
+const ago = iso => { if (!iso) return '기록 없음'; const s = Math.round((Date.now() - new Date(iso)) / 1000); return s < 60 ? `${s}초 전` : s < 3600 ? `${Math.round(s / 60)}분 전` : `${Math.round(s / 3600)}시간 전`; };
+
+function render() {
+  if (!row) return;
+  const alive = row.pc_seen && (Date.now() - new Date(row.pc_seen)) < 20000;
+  $('state').className = 'pill ' + (row.running ? 'on' : 'off');
+  $('stateText').textContent = !alive ? 'PC 연결 안 됨' : row.running ? '업적작 실행 중' : '정지';
+  $('seen').textContent = 'PC 확인 ' + ago(row.pc_seen);
+  $('statusLine').textContent = row.status || '';
+  $('log').textContent = row.log || '';
+  $('log').scrollTop = 1e9;
+  if (row.shot) { $('shot').src = 'data:image/jpeg;base64,' + row.shot; $('shotAt').textContent = ago(row.shot_at); }
+  $('token').textContent = row.pc_token;
+  const st = row.settings || {};
+  if (document.activeElement !== $('diff') && st.Difficulty) $('diff').value = st.Difficulty;
+  if (document.activeElement !== $('name') && st.Name) $('name').value = st.Name;
+  if (document.activeElement !== $('runs') && st.MaxRuns != null) $('runs').value = st.MaxRuns;
+}
+
+async function load() {
+  const { data, error } = await sb.from('sxs_state').select('*').eq('user_id', me).maybeSingle();
+  if (error) { toast('불러오기 실패: ' + error.message); return; }
+  if (!data) {
+    const ins = { user_id: me, pc_token: newToken(), settings: { Difficulty: 'Hard', Name: '아리따운', MaxRuns: 0 } };
+    const r = await sb.from('sxs_state').insert(ins).select().single();
+    if (r.error) { toast('처음 설정 실패: ' + r.error.message); return; }
+    row = r.data;
+  } else row = data;
+  render();
+}
+
+function settings() { return { Difficulty: $('diff').value, Name: $('name').value.trim() || '아리따운', MaxRuns: Math.max(0, parseInt($('runs').value) || 0) }; }
+
+async function send(cmd) {
+  const { data, error } = await sb.from('sxs_state').update({ cmd, cmd_id: (row?.cmd_id || 0) + 1, settings: settings(), updated_at: new Date().toISOString() }).eq('user_id', me).select().single();
+  if (error) { toast('보내기 실패: ' + error.message); return; }
+  row = data; render();
+  toast({ start: '시작 보냄', stop: '중지 보냄', shot: '화면 요청 보냄', settings: '설정 저장됨' }[cmd]);
+}
+async function saveSettings() {
+  const { data, error } = await sb.from('sxs_state').update({ settings: settings() }).eq('user_id', me).select().single();
+  if (!error) { row = data; }
+}
+
+function live() {
+  if (chan) sb.removeChannel(chan);
+  chan = sb.channel('sxs-' + me).on('postgres_changes', { event: '*', schema: 'public', table: 'sxs_state', filter: 'user_id=eq.' + me }, p => { if (p.new) { row = p.new; render(); } }).subscribe();
+}
+
+async function start() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { $('loginBox').classList.remove('hide'); $('app').classList.add('hide'); $('logout').classList.add('hide'); return; }
+  me = session.user.id;
+  $('loginBox').classList.add('hide'); $('app').classList.remove('hide'); $('logout').classList.remove('hide');
+  await load(); live();
+}
+
+$('login').onclick = () => sb.auth.signInWithOAuth({ provider: 'kakao', options: { redirectTo: location.origin + location.pathname } });
+$('logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+$('bStart').onclick = () => send('start');
+$('bStop').onclick = () => send('stop');
+$('bShot').onclick = () => send('shot');
+['diff', 'name', 'runs'].forEach(id => $(id).addEventListener('change', saveSettings));
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText(row.pc_token); toast('복사됨'); } catch { toast('길게 눌러 직접 복사하세요'); } };
+$('regen').onclick = async () => {
+  const { data, error } = await sb.from('sxs_state').update({ pc_token: newToken() }).eq('user_id', me).select().single();
+  if (!error) { row = data; render(); toast('새 코드 — PC 앱에도 다시 넣어야 해요'); }
+};
+setInterval(() => { if (me) { load(); } }, 15000);
+setInterval(render, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && me) load(); });
+sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT') start(); });
+start();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
